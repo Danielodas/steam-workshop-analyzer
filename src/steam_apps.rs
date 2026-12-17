@@ -1,6 +1,13 @@
 use reqwest;
 use std::fs;
 use std::path::Path;
+use colored::Colorize;
+
+enum StorageLevel {
+    Good,
+    Warning,
+    Danger,
+}
 
 pub struct SteamApp {
     app_id: String,
@@ -67,14 +74,34 @@ impl SteamApp {
             let name = app.id_to_name().await;
             
             total_size += size_mb;
-            println!("{} - {:.2} mb", name, size_mb)
+            println!("{} - {}", name, colorize_size(size_mb))
         }
 
         println!("=============================");
-        print!("Total size: {:.2} mb", total_size);
+        print!("Total size: {}", colorize_size(total_size));
         total_size
     }
 
+}
+
+fn get_storage_level(size: f64) -> StorageLevel {
+    if size < 100.0 {
+        StorageLevel::Good
+    } else if size < 1000.0 {
+        StorageLevel::Warning
+    } else {
+        StorageLevel::Danger
+    }
+}
+
+fn colorize_size(size: f64) -> String {
+    let formatted_size = format!("{:.2} MB", size);
+
+    match get_storage_level(size) {
+        StorageLevel::Good => formatted_size.green().to_string(),
+        StorageLevel::Warning => formatted_size.yellow().to_string(),
+        StorageLevel::Danger => formatted_size.red().to_string(),
+    }
 }
 
 fn get_directory_size(path: &Path) -> u64 {
