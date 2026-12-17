@@ -5,6 +5,13 @@ use std::env::args;
 use std::env::consts::OS;
 use steam_apps::SteamApp;
 
+enum Action {
+    Help,
+    Disk,
+    Menu,
+    AppId(String),
+}
+
 fn ascii_art() {
     println!("
     -++++++++++++++++-. ++++.    .-++-.    .++++ .-++++++++++++++++-                  
@@ -33,53 +40,82 @@ fn help() {
     println!();
     
     println!("--help                Explains what SWA is.");
-    println!("--disk                Analyzes the disk space your Steam workshop mods take in your system.");
+    println!("--disk (default)      Analyzes the disk space your Steam workshop mods take in your system.");
+    println!("--menu                Opens a menu so the user can choose what to do.");
     println!("--appid [appid]       Given a Steam app ID, returns its name.");
 }
 
-async fn check_args() -> bool {
+fn wait() {
+    let mut wait = String::new();
+    io::stdin().read_line(&mut wait).unwrap();
+}
+
+fn check_args() -> Action {
     let args: Vec<String> = args().collect();
 
     if args.len() < 2 {
-        return false;
+        return Action::Disk;
     }
 
     match args[1].as_str() {
-        "--help" => {
-            help();
-            return true;
-        },
-        "--disk" => {
-            SteamApp::get_workshop_storage(OS.to_string()).await;
-            return true;
-        },
+        "--help" | "--h" => Action::Help,
+        "--disk" | "--storage" | "--d" | "--s" => Action::Disk,
+        "--menu" | "--cli" | "--ui" | "--m" => Action::Menu,
         "--appid" => {
-            let app_id: &String = &args[2];
-
-            match app_id.parse::<String>() {
-                Ok(app_id) => {
-                    get_steamapp_by_id(app_id).await;
-                    return true;
-                },
-                Err(_) => {
-                    println!("invalid argument");
-                    return true;
+            match args.get(2) {
+                Some(id) => Action::AppId(id.clone()),
+                None => {
+                    println!("Missing app ID.");
+                    Action::Help
                 }
             }
-        },
-        _ => println!("no matching argument"),
+        }
+        _ => {
+            println!("No matching argument.");
+            Action::Disk
+        }
     }
-
-    return true
 }
 
-fn menu() {
+fn cli_menu() {
     println!("====================================");
     println!("0. Help");
     println!("1. Get Steam app name from id");
     println!("2. Analyze Steam workshop size");
     println!("3. Exit");
     println!("====================================");
+}
+
+async fn menu() {
+    let mut option = String::new();
+    loop {
+        ascii_art();
+        cli_menu();
+        io::stdin().read_line(&mut option).unwrap();
+
+        match option.trim() {
+            "0" => {
+                help();
+                wait();
+            }
+            "1" => {
+                get_steamapp().await;
+                wait();
+            }
+            "2" => {
+                println!();
+                SteamApp::get_workshop_storage(OS.to_string()).await;
+                break;
+            }
+            "3" => {
+                break;
+            }
+            _ => println!("Option out of scope."),
+        }
+
+        option.clear();
+
+    }
 }
 
 async fn get_steamapp() {
@@ -101,44 +137,23 @@ async fn get_steamapp_by_id(app_id: String) {
 
 #[tokio::main]
 async fn main() {
+    let action = check_args();
 
-    let exit = check_args().await;
-    let mut option = String::new();
-    let mut wait = String::new();
-
-    if exit {
-        return;
-    }
-
-    loop {
-        ascii_art();
-        menu();
-        io::stdin().read_line(&mut option).unwrap();
-
-        match option.trim() {
-            "0" => {
-                help();
-                io::stdin().read_line(&mut wait).unwrap();
-            }
-            "1" => {
-                get_steamapp().await;
-                io::stdin().read_line(&mut wait).unwrap();
-            }
-            "2" => {
-                println!();
-                SteamApp::get_workshop_storage(OS.to_string()).await;
-                break;
-            }
-            "3" => {
-                break;
-            }
-            _ => println!("Option out of scope."),
+    match action {
+        Action::Help => {
+            help();
         }
-
-        option = String::new();
-
+        Action::Disk => {
+            SteamApp::get_workshop_storage(OS.to_string()).await;
+        }
+        Action::Menu => {
+            menu().await;
+        }
+        Action::AppId(id) => {
+            get_steamapp_by_id(id).await;
+        }
     }
 
     println!("\n\nPress enter to exit...");
-    io::stdin().read_line(&mut wait).unwrap();
+    wait();
 }
